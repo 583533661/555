@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>字母连连看</title>
+    <style>
+        *{margin:0;padding:0;font-family:微软雅黑;box-sizing:border-box}
+        body{background:linear-gradient(135deg, #667eea 0%, #764ba2 100%);min-height:100vh;padding:20px}
+        .container{max-width:450px;margin:0 auto;background:white;border-radius:24px;padding:25px;box-shadow:0 20px 60px rgba(0,0,0,0.2)}
+        .title{color:#764ba2;font-size:32px;margin-bottom:5px;text-shadow:2px 2px 4px rgba(0,0,0,0.1)}
+        .subtitle{color:#999;font-size:14px;margin-bottom:20px}
+        .stats{display:flex;justify-content:space-around;margin-bottom:20px;padding:15px;background:#f8f9fa;border-radius:16px}
+        .stat{text-align:center}
+        .stat-label{color:#999;font-size:12px;margin-bottom:5px}
+        .stat-value{color:#764ba2;font-size:24px;font-weight:bold}
+        .game{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;max-width:400px;margin:0 auto}
+        .letter{width:100%;aspect-ratio:1;background:linear-gradient(135deg, #11998e 0%, #38ef7d 100%);border-radius:16px;font-size:36px;font-weight:bold;color:white;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all 0.3s;box-shadow:0 6px 20px rgba(17,153,142,0.4);text-shadow:2px 2px 4px rgba(0,0,0,0.2)}
+        .letter:hover{transform:scale(1.08);box-shadow:0 10px 30px rgba(17,153,142,0.5)}
+        .letter:active{transform:scale(0.95)}
+        .letter.selected{background:linear-gradient(135deg, #f093fb 0%, #f5576c 100%);animation:selectPulse 0.4s ease-in-out}
+        .letter.matched{background:linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);color:#38ef7d;animation:matchBounce 0.5s ease-in-out}
+        .letter.wrong{background:linear-gradient(135deg, #eb3349 0%, #f45c43 100%);animation:shake 0.4s ease-in-out}
+        .letter.hidden{visibility:hidden;pointer-events:none}
+        
+        @keyframes selectPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+        @keyframes matchBounce{0%,100%{transform:scale(1)}40%{transform:scale(1.2)}60%{transform:scale(0.95)}}
+        @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+        
+        .win-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;z-index:1000;opacity:0;pointer-events:none;transition:opacity 0.3s}
+        .win-overlay.show{opacity:1;pointer-events:auto}
+        .win-content{background:white;border-radius:24px;padding:40px;text-align:center;transform:scale(0);transition:transform 0.3s}
+        .win-overlay.show .win-content{transform:scale(1)}
+        .win-title{font-size:36px;margin-bottom:15px}
+        .win-stats{color:#666;font-size:18px;margin-bottom:25px}
+        .play-again{background:linear-gradient(135deg, #667eea 0%, #764ba2 100%);border:none;padding:15px 30px;font-size:18px;border-radius:12px;color:white;cursor:pointer;transition:all 0.3s;box-shadow:0 6px 20px rgba(102,126,234,0.4)}
+        .play-again:hover{transform:translateY(-3px);box-shadow:0 10px 30px rgba(102,126,234,0.5)}
+        
+        .timer-bar{width:100%;height:6px;background:#e0e0e0;border-radius:3px;margin-top:20px;overflow:hidden}
+        .timer-fill{height:100%;background:linear-gradient(90deg, #667eea, #764ba2);border-radius:3px;transition:width 0.5s}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="title">🔤 字母连连看</div>
+        <div class="subtitle">找出所有相同的字母对！</div>
+        <div class="stats">
+            <div class="stat">
+                <div class="stat-label">分数</div>
+                <div class="stat-value" id="score">0</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">剩余对数</div>
+                <div class="stat-value" id="pairs">8</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">用时</div>
+                <div class="stat-value" id="time">0s</div>
+            </div>
+        </div>
+        <div class="game" id="game"></div>
+        <div class="timer-bar">
+            <div class="timer-fill" id="timerFill"></div>
+        </div>
+    </div>
+    
+    <div class="win-overlay" id="winOverlay">
+        <div class="win-content">
+            <div class="win-title">🎉 恭喜通关！</div>
+            <div class="win-stats" id="winStats"></div>
+            <button class="play-again" onclick="restartGame()">再玩一次</button>
+        </div>
+    </div>
+
+    <script>
+        const list = ['A','B','C','D','E','F','G','H'];
+        let cards = [...list,...list];
+        let sel = [];
+        let score = 0;
+        let pairsLeft = 8;
+        let startTime = Date.now();
+        let timerInterval;
+        
+        const scoreEl = document.getElementById('score');
+        const pairsEl = document.getElementById('pairs');
+        const timeEl = document.getElementById('time');
+        const timerFill = document.getElementById('timerFill');
+        const winOverlay = document.getElementById('winOverlay');
+
+        function make(){
+            cards.sort(()=>Math.random()-0.5);
+            let g = document.getElementById('game');
+            g.innerHTML='';
+            cards.forEach((c,i)=>{
+                let d=document.createElement('div');
+                d.className='letter';
+                d.innerText=c;
+                d.dataset.letter=c;
+                d.dataset.index=i;
+                d.onclick=()=>pick(d,c);
+                g.appendChild(d);
+            })
+            startTime = Date.now();
+            timerInterval = setInterval(updateTimer, 100);
+        }
+
+        function updateTimer(){
+            let elapsed = Math.floor((Date.now() - startTime) / 1000);
+            timeEl.innerText = elapsed + 's';
+            let progress = Math.max(0, 100 - elapsed * 0.5);
+            timerFill.style.width = progress + '%';
+        }
+
+        function pick(el,c){
+            if(el.classList.contains('matched')||el.classList.contains('hidden')||sel.length>=2)return;
+            
+            el.classList.add('selected');
+            
+            if(sel.length===0){
+                sel.push({el,c});
+            }else{
+                let first = sel[0];
+                if(first.c===c && first.el !== el){
+                    el.classList.remove('selected');
+                    el.classList.add('matched');
+                    first.el.classList.add('matched');
+                    el.classList.add('hidden');
+                    first.el.classList.add('hidden');
+                    score += 10;
+                    pairsLeft--;
+                    scoreEl.innerText = score;
+                    pairsEl.innerText = pairsLeft;
+                    sel = [];
+                    
+                    if(pairsLeft === 0){
+                        clearInterval(timerInterval);
+                        setTimeout(showWin, 500);
+                    }
+                }else{
+                    el.classList.add('wrong');
+                    setTimeout(()=>{
+                        el.classList.remove('selected', 'wrong');
+                        first.el.classList.remove('selected');
+                        sel = [];
+                    }, 400);
+                }
+            }
+        }
+
+        function showWin(){
+            let elapsed = Math.floor((Date.now() - startTime) / 1000);
+            document.getElementById('winStats').innerHTML = 
+                `用时：${elapsed}秒<br>得分：${score}分`;
+            winOverlay.classList.add('show');
+        }
+
+        function restartGame(){
+            winOverlay.classList.remove('show');
+            score = 0;
+            pairsLeft = 8;
+            scoreEl.innerText = score;
+            pairsEl.innerText = pairsLeft;
+            timerFill.style.width = '100%';
+            clearInterval(timerInterval);
+            make();
+        }
+
+        make();
+    </script>
+</body>
+</html>
